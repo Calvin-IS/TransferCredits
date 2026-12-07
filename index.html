@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport"
+            content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <title>Pre-approved Transfer Courses | Calvin University</title>
+        <link rel="icon"
+            href="https://calvin.edu/sites/default/files/favicon_0.ico"
+            type="image/vnd.microsoft.icon">
+
+        <!-- Tailwind CSS -->
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script>
+            tailwind.config = {
+            theme: {
+                extend: {
+                colors: {
+                    calvin: {
+                    maroon: '#8c2232',
+                    darkMaroon: '#6e232c',
+                    gold: '#f2cd14',
+                    darkGold: '#f3cd00',
+                    charcoal: '#282828',
+                    darkCharcoal: '#121212',
+                    footerText: '#c4c4c4'
+                    }
+                },
+                fontFamily: {
+                    heading: ['"Fjalla One"', 'sans-serif'],
+                    body: ['Montserrat', 'Arial', 'sans-serif']
+                }
+                }
+            }
+            };
+        </script>
+
+        <!-- Fonts & Icons -->
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Fjalla+One&family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
+            rel="stylesheet" />
+        <link rel="stylesheet"
+            href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+
+        <!-- PDF Export Library -->
+        <!-- <script
+            src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script> -->
+        <!-- PDF Export Libraries (Vector jsPDF + AutoTable) -->
+        <script
+            src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+        <script
+            src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+        <!-- Import Map for ESM Preact -->
+        <script type="importmap">
+        {
+            "imports": {
+                "preact": "https://esm.sh/preact@10.19.3",
+                "preact/hooks": "https://esm.sh/preact@10.19.3/hooks",
+                "htm/preact": "https://esm.sh/htm@3.1.1/preact?external=preact"
+            }
+        }
+    </script>
+
+        <style>
+    .st0 {
+      fill: #8c2232;
+    }
+
+    .st1 {
+      fill: #f2cd14;
+    }
+
+    .st2 {
+      fill: #c32032;
+    }
+
+    .st3 {
+      fill: #ffffff;
+    }
+
+    .header-gradient {
+      background: linear-gradient(180deg, #000000 0%, rgba(0, 0, 0, 0) 83.62%);
+    }
+
+    /* Slate Request Information form fields */
+    #form_c2b76835-4762-4935-953c-baf7c0f22358 input:not([type="checkbox"]):not([type="radio"]),
+    #form_c2b76835-4762-4935-953c-baf7c0f22358 select,
+    #form_c2b76835-4762-4935-953c-baf7c0f22358 textarea {
+        border: 1px solid #9ca3af !important;
+        border-radius: 4px !important;
+        background-color: #fff !important;
+        padding: 8px 10px !important;
+    }
+
+    #form_c2b76835-4762-4935-953c-baf7c0f22358 input:not([type="checkbox"]):not([type="radio"]):focus,
+    #form_c2b76835-4762-4935-953c-baf7c0f22358 select:focus,
+    #form_c2b76835-4762-4935-953c-baf7c0f22358 textarea:focus {
+        border-color: #8c2232 !important;
+        outline: 2px solid rgba(140, 34, 50, 0.15) !important;
+        outline-offset: 1px;
+    }
+    /* Hide paragraph elements within the form */
+    #form_c2b76835-4762-4935-953c-baf7c0f22358 p{
+        display: none !important;
+    }
+  </style>
+    </head>
+
+    <body
+        class="bg-gray-50 text-gray-900 font-body antialiased min-h-screen flex flex-col selection:bg-calvin-gold selection:text-calvin-maroon">
+
+        <div id="app" class="flex flex-col min-h-screen"></div>
+
+        <script type="module">
+    import { html, render } from 'htm/preact';
+    import { useState, useEffect, useMemo } from 'preact/hooks';
+
+    const CACHE_TTL = 24 * 60 * 60 * 1000;
+    const COURSE_NO_AUTH_API_URL = "https://apim.workato.com/calvinuniversity/transfer-credit-rules-no-auth-vv-1/wd-api-int449-courses";
+    const GLOBAL_COURSE_SEARCH_API_URL = "https://apim.workato.com/calvinuniversity/transfer-credit-rules-no-auth-vv-1/wd-api-int449-all-courses";
+    const INSTITUTION_NO_AUTH_API_URL = "https://apim.workato.com/calvinuniversity/transfer-credit-rules-no-auth-vv-1/wd-api-int449-institutions";
+
+    const isFresh = (timestamp) => Date.now() - timestamp < CACHE_TTL;
+    const getCourseLabel = (courses = []) => courses.map(c => `${c.course_id || "Unknown"} - ${c.course_title || "Untitled"}`).join(", ");
+
+    const stripHtml = (htmlString) => {
+      if (!htmlString) return "";
+      const doc = new DOMParser().parseFromString(htmlString, 'text/html');
+      return doc.body.textContent || "";
+    };
+
+    const getCourseKey = (course) =>
+        course.credit_rule_id ||
+        [
+            course.institution_ref_id || "",
+            course.external_courses?.[0]?.course_ref_id || "",
+            course.internal_courses?.[0]?.course_ref_id || ""
+        ].join("|");
+
+    // ==========================================
+    // HEADER COMPONENT
+    // ==========================================
+    const Header = () => {
+      const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+      useEffect(() => {
+        const handleKeyDown = (e) => {
+          if (e.key === 'Escape' && isMenuOpen) setIsMenuOpen(false);
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+      }, [isMenuOpen]);
+
+      return html`
+                <header class="bg-calvin-maroon text-white relative z-50">
+                    <nav class="bg-black py-2 px-4 border-b border-gray-900">
+                        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center text-xs space-y-2 md:space-y-0">
+                            <ul class="flex space-x-6 text-gray-300 font-medium">
+                                <li><a href="https://calvin.edu/news" class="hover:text-calvin-gold transition-colors">News</a></li>
+                                <li><a href="https://calvin.edu/events/day" class="hover:text-calvin-gold transition-colors">Events Calendar</a></li>
+                                <li><a href="https://calvin.edu/about" class="hover:text-calvin-gold transition-colors">About Calvin</a></li>
+                            </ul>
+                            <ul class="flex space-x-6 text-gray-300 font-medium">
+                                <li><a href="https://calvin.edu/admissions/contact/request" class="hover:text-calvin-gold transition-colors">Request Info</a></li>
+                                <li><a href="https://admissions.calvin.edu/portal/visit" class="hover:text-calvin-gold transition-colors">Visit</a></li>
+                                <li><a href="https://calvin.edu/admissions/apply" class="hover:text-calvin-gold transition-colors">Apply</a></li>
+                                <li><a href="https://give.calvin.edu/make-a-gift" class="hover:text-calvin-gold transition-colors">Give</a></li>
+                            </ul>
+                        </div>
+                    </nav>
+
+                    <nav class="header-gradient py-4 px-4 sm:px-8">
+                        <div class="max-w-7xl mx-auto flex justify-between items-center">
+                            <a href="https://calvin.edu/" class="inline-block w-44 sm:w-60 focus:outline-none focus:ring-2 focus:ring-calvin-gold rounded">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1405.7 387.2" class="w-full h-auto">
+                                    <path class="st0" d="M1010.5 207.2l-20-12.8v-25.6l-35.2-23.2c-3.2-1.6-5.6-2.4-6.4-1.6-1.6 1.6-2.4 4-2.4 8v55.2c0 4 0 8 2.4 10.4.8 2.4 3.2 4.8 6.4 7.2l54.4 35.2v-52.8h.8z"></path>
+                                    <path class="st0" d="M1010.5 287.2l-62.4-40.8c-8-4.8-13.6-11.2-17.6-19.2s-6.4-15.2-6.4-22.4v-80c0-8 1.6-12.8 6.4-14.4 4-1.6 10.4 0 17.6 4.8l61.6 40V84.8L877.7 0v264.8l132 86.4v-64h.8z"></path>
+                                    <path class="st1" d="M1010.5 260l-56-36c-2.4-1.6-4.8-4-5.6-6.4-1.6-3.2-2.4-6.4-2.4-10.4v-56c0-4 .8-6.4 2.4-7.2.8-.8 3.2 0 6.4 1.6l35.2 23.2v25.6l20 12.8v-52l-61.6-40c-8-5.6-14.4-7.2-18.4-4.8-4.8 1.6-6.4 6.4-6.4 14.4v80c0 8 2.4 15.2 6.4 22.4s10.4 14.4 18.4 19.2l61.6 40V260z"></path>
+                                    <path class="st2" d="M1010.5 260l54.4-36c3.2-1.6 5.6-4 6.4-6.4 1.6-3.2 2.4-6.4 2.4-10.4v-56c0-4-.8-6.4-2.4-7.2-.8-.8-3.2 0-6.4 1.6l-35.2 23.2v25.6l-20 12.8V260h.8z"></path>
+                                    <path class="st2" d="M1010.5 84.8v70.4l61.6-40c8-4.8 13.6-6.4 17.6-4.8 4.8 1.6 6.4 6.4 6.4 14.4v80c0 8-1.6 16-6.4 23.2-4.4 7.4-10.4 13.7-17.6 18.4l-61.6 40v64l132-85.6V0l-132 84.8z"></path>
+                                    <path class="st3" d="M1010.5 207.2l20-12.8v-25.6l34.4-23.2c3.2-1.6 5.6-2.4 6.4-1.6 1.6 1.6 2.4 4 2.4 8v55.2c0 4 0 8-2.4 10.4-.8 2.4-3.2 4.8-6.4 7.2l-54.4 35.2v26.4l61.6-40c7.2-4.7 13.2-11 17.6-18.4 4.8-8 6.4-16 6.4-24v-79.2c0-8-1.6-12.8-6.4-14.4-4-1.6-10.4 0-17.6 4.8l-61.6 40V208v-.8z"></path>
+                                    <path class="st1" d="M1262.5 232.8c-3.1-1.5-5.8-3.7-8-6.4-2.4-2.4-3.2-5.6-3.2-8 0-4.8 2.4-8 5.6-11.2 4.4-3.3 9.7-5 15.2-4.8 4.8 0 9.6.8 12.8 3.2 3.2 2.4 4.8 5.6 4.8 9.6 0 5.6-4 10.4-12 16 6.4 2.4 10.4 4.8 12 8 2.4 2.4 3.2 5.6 3.2 8.8 0 5.6-2.4 9.6-6.4 12.8-4.8 3.2-10.4 4.8-16 4.8-7.2 0-12-.8-16-4-4-2.4-6.4-6.4-6.4-11.2 0-7.2 4.8-12.8 14.4-17.6zm4 1.6c-5.6 4-8 8-8 15.2 0 4 0 7.2 3.2 9.6 1.6 2.4 4.8 3.2 8.8 3.2s7.2-.8 9.6-3.2c2.4-2.4 3.2-4.8 3.2-8s-.8-6.4-3.2-8c-2.4-3.2-6.4-5.6-13.6-8v-.8zm8-5.6c4-3.2 5.6-8 5.6-12s0-6.4-2.4-8-4-3.2-7.2-3.2l-7.2 2.4c-1.6 2.4-2.4 4-2.4 7.2s.8 5.6 3.2 7.2l9.6 6.4h.8zm128-24c-9.6 1.6-16.8 4.8-21.6 9.6s-8 10.4-8.8 17.6c3.2-4 8-6.4 14.4-6.4 5.6 0 9.6 2.4 13.6 5.6 4 4 5.6 8 5.6 14.4 0 5.6-2.4 10.4-6.4 14.4s-8.8 6.4-15.2 6.4c-6.4 0-12-2.4-16-8-4.8-4-6.4-10.4-6.4-18.4 0-9.6 3.2-17.6 9.6-24.8 6.4-7.2 16-12 30.4-13.6v3.2h.8zm-6.4 43.2c0-5.6-.8-9.6-3.2-12.8-3.2-3.2-5.6-4.8-9.6-4.8s-6.4.8-8 3.2c-3.2 2.4-4 6.4-4 10.4 0 4.8 1.6 9.6 4 13.6 2.4 3.2 5.6 5.6 9.6 5.6 3.2 0 6.4-1.6 8-4.8 2.4-3.2 3.2-6.4 3.2-10.4zm-175.2 12l-1.6-2.4V204l-16.8 4v3.2l8 .8v45.6l-.8 2.4-7.2 2.4v2.4h25.6v-1.6l-8-2.4.8-.8zm130.4-56.8h-40.8V220h2.4l2.4-8.8h28.8l-25.6 53.6h8.8l3.2-8c2.4-6.5 5.1-12.9 8-19.2 0-4 2.4-8 4-11.2 3-7 6.2-14 9.6-20.8v-2.4h-.8z"></path>
+                                    <path class="st3" d="M156.9 127.2h-10.4l-16-38.4c-6.4-2.4-14.4-3.2-22.4-3.2-20 0-36 8-46.4 22.4-11.2 14.4-16 34.4-16 58.4 0 25.6 5.6 46.4 18.4 61.6 12.8 16 31.2 23.2 53.6 23.2 12.8 0 26.4-2.4 40-8l2.4 8c-18.1 12.3-39.7 18.8-61.6 18.4-29.6 0-52.8-8.8-72-26.4C8.3 224.5-1.3 198.9.1 172.8c0-31.2 9.6-56 29.6-73.6S76.1 72 108.1 72c16 0 32 2.4 48 5.6l.8 1.6v48zm98.4 126.4c-9.8 9.2-22.6 14.6-36 15.2-11.5.7-22.8-2.7-32-9.6-7.7-6.5-11.8-16.3-11.2-26.4 0-14.4 6.4-24.8 19.2-32 13.6-5.6 32.8-9.6 59.2-9.6v-9.6c0-9.6-2.4-16.8-6.4-21.6-4.8-4.8-12.8-6.4-22.4-6.4s-20.8 1.6-33.6 5.6l-4-10.4c19.2-8.8 38.4-13.6 56-13.6 16 0 28 4 36 11.2s12 17.6 12 32V244c0 3.2 1.6 6.4 4 8.8 4 3.2 8.8 4 16 5.6v6.4h-33.6c-9.6 0-20-4-23.2-11.2zm-.8-48.8c-14.4 0-24 1.6-30.4 4.8-5.6 4-8.8 10.4-8.8 19.2 0 8 2.4 12.8 6.4 16 4.3 3.6 9.6 5.6 15.2 5.6 6.4 0 12-1.6 17.6-4.8v-40.8zm324.8-108v29.6l38.4-24V71.2l-38.4 25.6zm-.8 59.2v93.6c0 2.4-1.6 4-3.2 4l-16.8 4.8v6.4h80v-6.4l-17.6-4.8c-2.4 0-3.2-1.6-3.2-4V131.2L578.5 156zm-195.2 93.6V47.2l-38.4 24v179.2c-.8 2.4-1.6 4-4 4l-16.8 4.8v6.4h80v-6.4l-17.6-4.8c-2.4 0-3.2-1.6-3.2-4v-.8zm417.6 4c-2.4 0-3.2-1.6-4-4v-74.4c0-12.8-4-22.4-11.2-29.6-8-8-17.6-11.2-31.2-11.2-14.4 0-29.6 5.6-44.8 16v-12.8h-58.4v6.4l16 4.8c2.4 0 3.2 1.6 4 4v96c0 2.4-1.6 4-3.2 4l-16.8 4.8v6.4h76v-6.4l-14.4-4c-1.6 0-3.2-2.4-3.2-4.8v-88c8-4.8 16-6.4 23.2-6.4 8 0 15.2 2.4 19.2 7.2 4 4.8 6.4 12.8 6.4 24v64.8c0 2.4-1.6 3.2-3.2 4l-13.6 4v6.4h76v-6.4l-16.8-4.8zM505.7 138.4v6.4l14.4 4c-9 24.7-18.3 49.2-28 73.6-9.5-24-18.3-48.3-26.4-72.8l13.6-4.8v-6.4h-72.8v6.4l13.6 4c2.4.8 4 3.2 5.6 6.4l44.8 109.6h18.4c15-37 30.5-73.8 46.4-110.4.8-3.2 2.4-4.8 4.8-5.6l14.4-4v-6.4h-48.8zM177.7 360v-35.2h10.4v34.4c0 11.2 6.4 17.6 16 17.6s15.2-6.4 15.2-17.6V324h11.2v35.2c0 18.4-10.4 27.2-27.2 27.2-16 0-25.6-9.6-25.6-27.2v.8zm77.6-35.2h10.4l32 42.4v-42.4h11.2v61.6h-8l-34.4-44v44h-10.4v-61.6h-.8zm80.8 0h10.4v61.6h-11.2v-61.6h.8zm32 0h12l18.4 47.2 18.4-48h12l-25.6 62.4h-9.6l-25.6-61.6zm81.6 0h45.6v9.6h-35.2v16h31.2v8.8h-31.2v16h35.2v10.4h-45.6V324v.8zm68.8 0h28c8 0 13.6 2.4 17.6 5.6 3.2 4 4.8 8 4.8 13.6 0 10.4-5.6 16-14.4 18.4l16 24h-12l-16-21.6h-12.8v21.6h-11.2v-61.6zm27.2 30.4c8 0 12-4 12-10.4 0-7.2-4-10.4-12.8-10.4h-16v20.8h16.8zm43.2 22.4l6.4-8c5.6 4.8 12 8 19.2 8 6.4 0 11.2-3.2 11.2-8s-2.4-6.4-14.4-9.6c-12.8-3.2-20-7.2-20-18.4 0-10.4 8-17.6 20.8-17.6 8.8 0 16 2.4 22.4 8l-5.6 8c-5.6-4.8-11.2-6.4-16.8-6.4-6.4 0-10.4 3.2-10.4 7.2 0 4.8 3.2 7.2 15.2 9.6 12.8 3.2 19.2 8 19.2 18.4 0 11.2-8.8 18.4-21.6 18.4-9.6 0-18.4-3.2-25.6-10.4v.8zm71.2-52.8h10.4v61.6h-9.6v-61.6h-.8zm52.8 10.4h-20v-10.4h50.4v9.6h-20v52h-10.4v-52 .8zm69.6 26.4l-24-36.8h12.8l16.8 27.2 17.6-27.2h12.8l-24.8 36.8v24h-11.2v-24z"></path>
+                                </svg>
+                            </a>
+
+                            <button
+                                onClick=${() => setIsMenuOpen(true)}
+                                aria-label="Open Navigation"
+                                class="p-2 text-white hover:text-calvin-darkGold transition-colors"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1012.5 787.5" class="w-8 h-8 fill-current">
+                                    <path d="M956.3 112.5h-600c-20.1 0-38.7-10.7-48.7-28.1-10-17.4-10-38.8 0-56.2C317.7 10.8 336.2.1 356.3.1h600c20.1 0 38.7 10.7 48.7 28.1 10 17.4 10 38.8 0 56.2-10.1 17.4-28.6 28.1-48.7 28.1Zm56.2 281.3c0-14.9-5.9-29.2-16.5-39.8-10.5-10.6-24.9-16.5-39.8-16.5H56.3c-20.1 0-38.7 10.7-48.7 28.1-10 17.4-10 38.8 0 56.2 10.1 17.4 28.6 28.1 48.7 28.1h900c14.9 0 29.2-5.9 39.8-16.5 10.6-10.5 16.5-24.9 16.5-39.8Zm0 337.4c0-14.9-5.9-29.2-16.5-39.8-10.5-10.6-24.9-16.5-39.8-16.5H356.3c-20.1 0-38.7 10.7-48.7 28.1-10 17.4-10 38.8 0 56.2 10.1 17.4 28.6 28.1 48.7 28.1h600c14.9 0 29.2-5.9 39.8-16.5 10.6-10.5 16.5-24.9 16.5-39.8Z"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </nav>
+
+                    <aside class=${`fixed inset-0 bg-calvin-maroon z-50 transform transition-transform duration-300 ease-in-out flex flex-col overflow-y-auto ${isMenuOpen ? 'translate-y-0' : '-translate-y-full'}`}>
+                        <div class="bg-calvin-darkMaroon px-6 py-4 flex justify-between items-center text-white font-heading text-xl">
+                            <span>Menu</span>
+                            <button
+                                onClick=${() => setIsMenuOpen(false)}
+                                class="text-3xl text-white hover:text-calvin-gold leading-none"
+                                aria-label="Close"
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        <nav class="p-6 border-b border-calvin-darkMaroon">
+                            <ul class="space-y-4 text-lg font-medium">
+                                <li><a href="https://calvin.edu/academics" class="block hover:text-calvin-gold transition-colors">Academics</a></li>
+                                <li><a href="https://calvin.edu/admissions" class="block hover:text-calvin-gold transition-colors">Admissions</a></li>
+                                <li><a href="https://calvin.edu/research" class="block hover:text-calvin-gold transition-colors">Research</a></li>
+                                <li><a href="https://calvin.edu/arts" class="block hover:text-calvin-gold transition-colors">Arts</a></li>
+                                <li><a href="https://calvin.edu/athletics" class="block hover:text-calvin-gold transition-colors">Athletics</a></li>
+                                <li><a href="https://calvin.edu/life-calvin" class="block hover:text-calvin-gold transition-colors">Life at Calvin</a></li>
+                            </ul>
+                        </nav>
+
+                        <div class="p-6">
+                            <h3 class="font-heading text-xl text-white mb-3">INFO FOR</h3>
+                            <ul class="space-y-2 text-sm text-gray-200">
+                                <li><a href="https://calvin.edu/students" class="hover:text-white transition-colors">Students</a></li>
+                                <li><a href="https://calvin.edu/admissions/admitted" class="hover:text-white transition-colors">Admitted Students</a></li>
+                                <li><a href="https://calvin.edu/parents-families" class="hover:text-white transition-colors">Parents & Families</a></li>
+                                <li><a href="https://calvin.edu/alumni-association" class="hover:text-white transition-colors">Alumni</a></li>
+                                <li><a href="https://calvin.edu/faculty-staff" class="hover:text-white transition-colors">Faculty & Staff</a></li>
+                                <li><a href="https://calvin.edu/financial-aid/types-aid/military-veterans" class="hover:text-white transition-colors">Military & Veterans</a></li>
+                            </ul>
+                        </div>
+                    </aside>
+                </header>
+            `;
+    };
+
+    // ==========================================
+    // BREADCRUMB COMPONENT
+    // ==========================================
+    const Breadcrumb = () => html`
+            <div class="max-w-7xl px-4 sm:px-8 py-4">
+                <nav aria-label="breadcrumb">
+                    <ol class="flex flex-wrap items-center space-x-2 text-xs text-gray-600 font-medium">
+                        <li><a href="https://sites.calvin.edu/" class="hover:underline text-gray-800">Home</a></li>
+                        <li class="before:content-['/'] before:mr-2 text-gray-400">
+                            <a href="https://calvin.edu/registrars-office" class="hover:underline text-gray-800">Registrar's Office</a>
+                        </li>
+                        <li class="before:content-['/'] before:mr-2 text-gray-500 font-normal">Pre-approved Transfer Courses</li>
+                    </ol>
+                </nav>
+            </div>
+        `;
+
+    // ==========================================
+    // FOOTER COMPONENT
+    // ==========================================
+    const Footer = () => html`
+            <footer class="bg-calvin-charcoal text-calvin-footerText mt-16 pt-12 pb-8 text-sm">
+                <div class="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                    <div class="flex justify-start">
+                        <img
+                            src="https://calvin.edu/sites/default/files/2024-01/calvin-west-michigan.png"
+                            alt="Michigan Map with Calvin Logo"
+                            class="max-w-[200px] h-auto object-contain"
+                        />
+                    </div>
+
+                    <div>
+                        <h4 class="font-heading text-gray-200 text-xl mb-4 tracking-wide uppercase">Get in Touch</h4>
+                        <div class="flex items-start gap-3 mb-4">
+                            <i class="bi bi-telephone-fill text-lg mt-0.5"></i>
+                            <div class="flex flex-col">
+                                <a href="tel:1-616-526-6000" class="hover:text-calvin-gold transition-colors">(616) 526-6000</a>
+                                <a href="tel:1-800-688-0122" class="hover:text-calvin-gold transition-colors">(800) 688-0122</a>
+                            </div>
+                        </div>
+                        <div class="flex items-start gap-3 mb-4">
+                            <i class="bi bi-envelope-fill text-lg"></i>
+                            <a href="mailto:info@calvin.edu" target="_blank" class="hover:text-calvin-gold transition-colors">info@calvin.edu</a>
+                        </div>
+                        <div class="flex items-start gap-3">
+                            <i class="bi bi-geo-alt-fill text-lg"></i>
+                            <span>3201 Burton SE Grand Rapids, MI<br/>49546 USA</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <ul class="space-y-3">
+                            <li><a href="https://calvin.edu/students" target="_blank" class="hover:text-calvin-gold transition-colors">Current Students</a></li>
+                            <li><a href="https://calvin.edu/faculty-staff" target="_blank" class="hover:text-calvin-gold transition-colors">Faculty & Staff</a></li>
+                            <li><a href="https://calvin.edu/financial-aid/types-aid/military-veterans" target="_blank" class="hover:text-calvin-gold transition-colors">Veterans & Military</a></li>
+                            <li><a href="https://calvin.edu/a-z" target="_blank" class="hover:text-calvin-gold transition-colors">A-Z Index</a></li>
+                            <li><a href="https://calvin.edu/human-resources" target="_blank" class="hover:text-calvin-gold transition-colors">Jobs</a></li>
+                        </ul>
+                    </div>
+
+                    <div>
+                        <ul class="space-y-3">
+                            <li><a href="https://library.calvin.edu/" target="_blank" class="hover:text-calvin-gold transition-colors">Library</a></li>
+                            <li><a href="https://calvin.edu/about/key-facts/accreditation.html" target="_blank" class="hover:text-calvin-gold transition-colors">Accreditation</a></li>
+                            <li><a href="https://calvin.edu/about/heoa.html" target="_blank" class="hover:text-calvin-gold transition-colors">Consumer Information</a></li>
+                            <li><a href="https://calvin.edu/prince-conference-center" target="_blank" class="hover:text-calvin-gold transition-colors">Prince Conference Center & Hotel</a></li>
+                            <li><a href="https://calvin.edu/map" target="_blank" class="hover:text-calvin-gold transition-colors">Campus Map</a></li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="max-w-7xl mx-auto px-4 sm:px-8 mt-12 pt-8 border-t border-gray-700 flex flex-wrap gap-5 text-xl">
+                    <a href="https://www.instagram.com/calvinuniversity" aria-label="Instagram" target="_blank" class="hover:text-calvin-gold transition-colors"><i class="bi bi-instagram"></i></a>
+                    <a href="https://www.facebook.com/calvinuniversity" aria-label="Facebook" target="_blank" class="hover:text-calvin-gold transition-colors"><i class="bi bi-facebook"></i></a>
+                    <a href="https://www.linkedin.com/school/calvin-university" aria-label="LinkedIn" target="_blank" class="hover:text-calvin-gold transition-colors"><i class="bi bi-linkedin"></i></a>
+                    <a href="https://twitter.com/Calvin_Uni" aria-label="Twitter" target="_blank" class="hover:text-calvin-gold transition-colors"><i class="bi bi-twitter-x"></i></a>
+                    <a href="https://vimeo.com/calvinuniversity" aria-label="Vimeo" target="_blank" class="hover:text-calvin-gold transition-colors"><i class="bi bi-vimeo"></i></a>
+                    <a href="https://www.youtube.com/calvinuniversity" aria-label="YouTube" target="_blank" class="hover:text-calvin-gold transition-colors"><i class="bi bi-youtube"></i></a>
+                    <a href="https://calvin.edu/social/snapchat.html" aria-label="Snapchat" target="_blank" class="hover:text-calvin-gold transition-colors"><i class="bi bi-snapchat"></i></a>
+                </div>
+            </footer>
+        `;
+
+    // ==========================================
+    // AUTOCOMPLETE COMPONENT
+    // ==========================================
+    const InstitutionAutocomplete = ({ institutions, selectedId, onChange, disabled = false }) => {
+      const [query, setQuery] = useState("");
+      const [isOpen, setIsOpen] = useState(false);
+
+      useEffect(() => {
+        if (selectedId) {
+          const inst = institutions.find(i => String(i.ReferenceID) === String(selectedId));
+          if (inst) setQuery(inst.InstitutionName);
+        } else {
+          setQuery("");
+        }
+      }, [selectedId, institutions]);
+
+      const filteredInstitutions = useMemo(() => {
+        if (!query) return institutions;
+        return institutions.filter(inst =>
+          inst.InstitutionName.toLowerCase().includes(query.toLowerCase())
+        );
+      }, [query, institutions]);
+
+      return html`
+                <div class="relative">
+                    <input
+                        type="text"
+                        disabled=${disabled}
+                        class="w-full bg-white border border-gray-300 text-gray-900 rounded-md shadow-sm focus:border-calvin-maroon focus:ring focus:ring-calvin-maroon/20 py-2 px-3 text-sm transition-colors disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"
+                        placeholder=${disabled ? "Disabled during global course search" : "Type to search institution..."}
+                        value=${query}
+                        onInput=${e => {
+                            if (disabled) return;
+                            setQuery(e.target.value);
+                            setIsOpen(true);
+                            if (e.target.value === "") onChange("");
+                        }}
+                        onFocus=${() => !disabled && setIsOpen(true)}
+                        onBlur=${() => setIsOpen(false)}
+                    />
+
+                    ${isOpen && !disabled && html`
+                        <ul class="absolute z-20 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto text-sm">
+                            ${filteredInstitutions.length === 0 ? html`
+                                <li class="px-3 py-2 text-gray-500 italic">No institutions found</li>
+                            ` : filteredInstitutions.map(inst => html`
+                                <li
+                                    key=${inst.ReferenceID}
+                                    class=${`px-3 py-2 cursor-pointer hover:bg-calvin-maroon hover:text-white transition-colors ${String(inst.ReferenceID) === String(selectedId) ? 'bg-gray-100 font-semibold' : ''}`}
+                                    onMouseDown=${(e) => {
+            e.preventDefault();
+            onChange(inst.ReferenceID);
+            setQuery(inst.InstitutionName);
+            setIsOpen(false);
+          }}
+                                >
+                                    ${inst.InstitutionName}
+                                </li>
+                            `)}
+                        </ul>
+                    `}
+                </div>
+            `;
+    };
+
+    // ==========================================
+    // SIDE-BY-SIDE EQUIVALENCY COURSE CARD UI
+    // ==========================================
+    const CourseCard = ({ course, inCart, onToggleCart }) => {
+      const [expanded, setExpanded] = useState(false);
+      const courseId = getCourseKey(course);
+
+      const externalCourses = course.external_courses || [];
+      const internalCourses = course.internal_courses || [];
+      return html`
+                <div class=${`bg-white rounded-xl border transition-all duration-200 overflow-hidden ${inCart ? 'border-calvin-maroon ring-1 ring-calvin-maroon shadow-md' : 'border-gray-200 hover:border-gray-300 shadow-sm hover:shadow'}`}>
+
+                    <!-- Card Header / Title Bar -->
+                    <div class="p-4 sm:p-5 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 flex items-start justify-between gap-4">
+                        <div class="flex items-center gap-3">
+                            <input
+                                type="checkbox"
+                                id=${courseId}
+                                checked=${inCart}
+                                onChange=${() => onToggleCart(courseId, course)}
+                                class="w-5 h-5 accent-calvin-maroon rounded border-gray-300 focus:ring-calvin-maroon cursor-pointer"
+                            />
+                            <div>
+                                <h3 class="font-bold text-gray-900 text-base sm:text-lg leading-snug">
+                                    ${externalCourses.length
+                                        ? externalCourses.map(c => c.course_id).filter(Boolean).join(" , ")
+                                        : "Course Mapping"}
+                                    <span class="text-gray-400 font-normal mx-2">→</span>
+                                    ${internalCourses.length
+                                        ? internalCourses.map(c => c.course_id).filter(Boolean).join(" , ")
+                                        : "Calvin Equivalent"}
+                                </h3>
+
+                            </div>
+                        </div>
+
+                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-700 whitespace-nowrap border border-gray-200">
+                            ${course.credit_hours || null} Credits
+                        </span>
+                    </div>
+
+                    <!-- Side-by-Side Content Grid -->
+                    <div class="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm relative">
+                        <!-- Transferring Course Details -->
+                        <div class="bg-gray-50/70 p-3.5 rounded-lg border border-gray-100">
+                            <span class="text-[0.65rem] font-bold uppercase tracking-wider text-gray-400 block mb-2">${course.institution || "External Institution"}</span>
+                            <div class="space-y-3">
+                                ${externalCourses.length ? externalCourses.map((c, idx) => html`
+                                    <div key=${c.course_ref_id || `${courseId}-external-${idx}`} class=${idx > 0 ? "pt-3 border-t border-gray-200" : ""}>
+                                        <div class="font-bold text-gray-900">${c.course_id || "Course"}</div>
+                                        <div class="text-gray-700 font-medium">${c.course_title || "Untitled Course"}</div>
+                                    </div>
+                                `) : html`<div class="text-gray-500 italic">No external course information available.</div>`}
+                            </div>
+                        </div>
+
+                        <!-- Calvin Equivalent Details -->
+                        <div class="bg-red-50/30 p-3.5 rounded-lg border border-red-100/60">
+                            <span class="text-[0.65rem] font-bold uppercase tracking-wider text-calvin-maroon block mb-2">Calvin Equivalent</span>
+                            <div class="space-y-3">
+                                ${internalCourses.length ? internalCourses.map((c, idx) => html`
+                                    <div key=${c.course_ref_id || `${courseId}-internal-${idx}`} class=${idx > 0 ? "pt-3 border-t border-red-100" : ""}>
+                                        <div class="font-bold text-calvin-maroon">${c.course_id || "Pending"}</div>
+                                        <div class="text-gray-900 font-medium">${c.course_title || "Equivalent Course Title"}</div>
+                                        ${c.is_core && html`
+                                            <div class="text-xs text-gray-500 pt-1">
+                                                <span><i class="bi bi-journal-check mr-1 text-calvin-maroon"></i>Fulfills Core Requirement</span>
+                                            </div>
+                                        `}
+                                    </div>
+                                `) : html`<div class="text-gray-500 italic">No Calvin equivalent available.</div>`}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card Footer Actions -->
+                    <div class="px-4 sm:px-5 py-3 bg-gray-50/50 border-t border-gray-100 flex items-center justify-between text-xs">
+                        <button
+                            type="button"
+                            onClick=${() => setExpanded(!expanded)}
+                            class="text-gray-600 hover:text-calvin-maroon font-semibold flex items-center gap-1.5 transition-colors focus:outline-none"
+                        >
+                            <i class=${`bi ${expanded ? 'bi-chevron-up' : 'bi-chevron-down'} text-xs`}></i>
+                            ${expanded ? "Hide Details" : "View Course Description & Notes"}
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick=${() => onToggleCart(courseId, course)}
+                            class=${`font-semibold transition-colors flex items-center gap-1 ${inCart ? 'text-red-600 hover:text-red-800' : 'text-calvin-maroon hover:text-calvin-darkMaroon'}`}
+                        >
+                            <i class=${`bi ${inCart ? 'bi-dash-circle' : 'bi-plus-circle'}`}></i>
+                            ${inCart ? "Remove from Plan" : "Add to Plan"}
+                        </button>
+                    </div>
+
+                    <!-- Collapsible Description Drawer -->
+                    ${expanded && html`
+                        <div class="p-4 sm:p-5 bg-white border-t border-gray-100 text-xs text-gray-600 space-y-3">
+                            ${course.internal_courses?.length ? course.internal_courses.map((c, idx) => html`
+                                ${idx > 0 ? html`<hr class="my-3 border-gray-100" />` : ''}
+                                <div key=${idx}>
+                                    <span class="font-bold text-gray-900 block mb-1">${c.course_id || "Course Description"}:</span>
+                                    <p class="leading-relaxed text-gray-600">${stripHtml(c.course_description) || "No official course description was returned for this item."}</p>
+                                </div>
+                            `) : html`<p class="italic text-gray-400">No course description available.</p>`}
+                        </div>
+                    `}
+                </div>
+            `;
+    };
+
+    // ==========================================
+    // ADDITIONAL QUESTIONS COMPONENT
+    // ==========================================
+    const QuestionsAccordion = () => {
+        const [isOpen, setIsOpen] = useState(false);
+
+        // Dynamic script injection for Slate form when expanded
+        useEffect(() => {
+            if (isOpen) {
+                const container = document.getElementById("slate-script-container");
+                if (container && !container.querySelector("script")) {
+                    const script = document.createElement("script");
+                    script.src = "https://admissions.calvin.edu/register/?id=c2b76835-4762-4935-953c-baf7c0f22358&output=embed&div=form_c2b76835-4762-4935-953c-baf7c0f22358";
+                    script.async = true;
+                    container.appendChild(script);
+                }
+            }
+        }, [isOpen]);
+
+        return html`
+            <div class="w-[80%] mx-auto my-8 border border-gray-200 rounded-lg bg-white shadow-sm overflow-hidden">
+                <h2 id="inquiryFormHeading" class="m-0">
+                    <button 
+                        type="button" 
+                        onClick=${() => setIsOpen(!isOpen)}
+                        class="w-full flex items-center justify-between px-6 py-4 bg-gray-50 hover:bg-gray-100 text-gray-900 font-bold text-base sm:text-lg transition-colors border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-calvin-maroon/20"
+                        aria-expanded=${isOpen}
+                    >
+                        <span class="flex items-center gap-2">
+                            <i class="bi bi-question-circle text-calvin-maroon"></i>
+                            Have questions? Request Information
+                        </span>
+                        <i class=${`bi ${isOpen ? 'bi-chevron-up' : 'bi-chevron-down'} text-gray-500 text-sm`}></i>
+                    </button>
+                </h2>
+                
+                ${isOpen && html`
+                <div class="p-6 border-t border-gray-200 bg-white">
+                    <p class="mb-2">If you have more questions about transferring to Calvin, share a copy of your course transcript and we’ll work with you one-on-one to help make your transition as smooth as possible. 
+                    </p>
+                    <p>
+Current Calvin students: submit the <a class="underline text-calvin-maroon hover:text-calvin-darkMaroon transition-colors ml-1" href="https://calvin.edu/sites/default/files/migrated/dotAsset-f5d9d113-a00c-45e1-8d31-3460f360df84.pdf" target="_blank">Transfer Credit Pre-Approval Form.</a></p>
+                    <div id="form_c2b76835-4762-4935-953c-baf7c0f22358" class="text-gray-700">
+                        Loading form...
+                    </div>
+                        <div id="slate-script-container"></div>
+                </div>
+                `}
+            </div>
+        `;
+    };
+
+    // ==========================================
+    // INTRO BANNER COMPONENT
+    // ==========================================
+    const IntroBanner = () => {
+        return html`
+        <div class="max-w-[80%] mx-auto mt-6 bg-white border border-gray-200 rounded-lg shadow-sm p-6 sm:p-8 space-y-5 text-gray-700">
+            <h1 class="font-heading text-5xl">Pre-approved Transfer Courses</h1>
+            <p class="text-base sm:text-lg leading-relaxed text-gray-900">
+                Use this tool to find pre-approved transfer equivalencies and see how courses may transfer to Calvin. Search for your school, select the courses you want to transfer to Calvin, and click <strong>Export PDF</strong> to download your list.
+            </p>
+            
+            <div class="bg-gray-50 border-l-4 border-calvin-maroon p-4 rounded-r-md text-sm sm:text-base">
+                <p class="font-bold text-gray-900 mb-2">If your school or courses are not in the list, we may still accept credit.</p>
+                <ul class="list-disc list-inside">
+                    <li>Potential transfer students: <a class="underline text-calvin-maroon hover:text-calvin-darkMaroon transition-colors ml-1" href="https://admissions.calvin.edu/register/transfer-rfi" target="_blank">request a personalized credit evaluation</a> for a more complete review.</li>
+                    <li>Current Calvin students: submit the <a class="underline text-calvin-maroon hover:text-calvin-darkMaroon transition-colors ml-1" href="https://calvin.edu/sites/default/files/migrated/dotAsset-f5d9d113-a00c-45e1-8d31-3460f360df84.pdf" target="_blank">Transfer Credit Pre-Approval Form</a></li>
+                </ul>
+            </div>
+            
+            <div>
+                <p class="font-bold text-gray-900 mb-2">Tips:</p>
+                <ul class="list-disc list-outside pl-5 space-y-1.5 text-sm sm:text-base">
+                    <li>You can select courses from more than one institution.</li>
+                    <li>Select “Advanced Placement Tests” as the institution to see how AP test scores transfer.</li>
+                </ul>
+            </div>
+            <${AboutTransferAccordion}/>
+        </div>
+        `;
+    };
+
+    // ==========================================
+    // ABOUT TRANSFER COMPONENT
+    // ==========================================
+    const AboutTransferAccordion = () => {
+        const [isOpen, setIsOpen] = useState(false);
+
+        return html`
+            <div class="w-full mx-auto my-8 mb-0 border border-gray-200 rounded-lg bg-white shadow-sm overflow-hidden">
+                <h2 id="aboutTransferHeading" class="m-0">
+                    <button 
+                        type="button" 
+                        onClick=${() => setIsOpen(!isOpen)}
+                        class="w-full flex items-center justify-between px-6 py-4 bg-gray-50 hover:bg-gray-100 text-gray-900 font-bold text-base sm:text-lg transition-colors border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-calvin-maroon/20"
+                        aria-expanded=${isOpen}
+                    >
+                        <span class="flex items-center gap-2">
+                            <i class="bi bi-info-circle text-calvin-maroon"></i>
+                            About Transfer Credits
+                        </span>
+                        <i class=${`bi ${isOpen ? 'bi-chevron-up' : 'bi-chevron-down'} text-gray-500 text-sm`}></i>
+                    </button>
+                </h2>
+                
+                ${isOpen && html`
+                    <div class="p-6 border-t border-gray-200 bg-white text-gray-700">
+                        <ul class="list-disc pl-5 space-y-3 text-sm sm:text-base leading-relaxed">
+                            <li>You’ll receive the number of credits awarded by the other institution, even if the corresponding Calvin course is worth more credits. For example, a three-credit psychology course will transfer as three credits, even if Calvin’s course is four credits.</li>
+                            <li>Some Calvin Core categories cannot be satisfied by transfer course work. See our full <a href="https://calvin.edu/policies/transfer-policy" class="text-calvin-maroon hover:text-calvin-darkMaroon font-medium" target="_blank">transfer policy</a> for details.</li>
+                            <li>A conversion policy applies to schools that use quarter hours or course units.</li>
+                            <li>Coursework that applies to Calvin’s major or minor requirements must go through a final assessment by their respective departments.</li>
+                        </ul>
+                    </div>
+                `}
+            </div>
+        `;
+    };
+
+    // ==========================================
+    // MAIN APPLICATION COMPONENT
+    // ==========================================
+    const App = () => {
+      const [institutions, setInstitutions] = useState([]);
+      const [selectedInstId, setSelectedInstId] = useState("");
+      const [courses, setCourses] = useState([]);
+      const [loading, setLoading] = useState(false);
+      const [search, setSearch] = useState("");
+      const [cart, setCart] = useState(new Map());
+      const [errorMsg, setErrorMsg] = useState("");
+      const [isGlobalCourseSearch, setIsGlobalCourseSearch] = useState(false);
+
+      // Load Institutions on Mount
+      useEffect(() => {
+        const loadInstitutions = async () => {
+          try {
+            const CACHE_KEY = "calvin_institution_cache";
+            const cachedRaw = localStorage.getItem(CACHE_KEY);
+            if (cachedRaw) {
+              const cached = JSON.parse(cachedRaw);
+              if (cached.data && isFresh(cached.timestamp)) {
+                setInstitutions(cached.data);
+                return;
+              }
+            }
+            const response = await fetch(INSTITUTION_NO_AUTH_API_URL);
+            if (!response.ok) throw new Error("Failed to fetch institutions");
+            const result = await response.json();
+            const data = result.Institutions || [];
+            localStorage.setItem(CACHE_KEY, JSON.stringify({ data, timestamp: Date.now() }));
+            setInstitutions(data);
+          } catch (e) {
+            setErrorMsg("Institutions could not be loaded. Check API token or connection.");
+          }
+        };
+        loadInstitutions();
+      }, []);
+
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        const fetchGlobalCourses = async () => {
+            const cacheKey = `global_courses`;
+            const cachedRaw = localStorage.getItem(cacheKey);
+
+            if (cachedRaw) {
+                const cached = JSON.parse(cachedRaw);
+
+                if (cached.data && isFresh(cached.timestamp)) {
+                    return cached.data;
+                }
+            }
+
+            const response = await fetchWithRetry(GLOBAL_COURSE_SEARCH_API_URL);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const result = await response.json();
+            const schools = result.response?.schools || result.schools || [];
+
+            // Flatten schools[].rules[] into a single array of rule objects
+            const data = schools.flatMap(school =>
+                (school.rules || []).map(rule => ({
+                    ...rule,
+                    institution: school.institution || "",
+                    institution_ref_id: school.institution_ref_id || ""
+                }))
+            );
+
+            localStorage.setItem(
+                cacheKey,
+                JSON.stringify({
+                    data,
+                    timestamp: Date.now()
+                })
+            );
+
+            return data;
+        };
+
+        const fetchWithRetry = async (url, maxRetries = 3) => {
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                const response = await fetch(url);
+
+                if (response.ok) {
+                    return response;
+                }
+
+                if (response.status !== 429 || attempt === maxRetries) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const retryAfter = response.headers.get("Retry-After");
+
+                const delay = retryAfter
+                    ? Number(retryAfter) * 1000
+                    : Math.pow(2, attempt) * 1000 + Math.random() * 500;
+
+                console.warn(`Rate limited. Retrying in ${Math.round(delay)}ms`);
+
+                await sleep(delay);
+            }
+        };
+
+      // Helper to fetch rules for a specific institution ID
+        const fetchCoursesForInstitution = async (instId) => {
+            const cacheKey = `courses_${instId}`;
+            const cachedRaw = localStorage.getItem(cacheKey);
+
+            if (cachedRaw) {
+                const cached = JSON.parse(cachedRaw);
+
+                if (cached.data && isFresh(cached.timestamp)) {
+                    return cached.data;
+                }
+            }
+
+            const response = await fetchWithRetry(
+                `${COURSE_NO_AUTH_API_URL}?InstitutionID=${encodeURIComponent(instId)}`
+            );
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const result = await response.json();
+
+            const data = (result.response?.rules || result.rules || []).map(rule => ({
+                ...rule,
+                institution: result.institution || "",
+                institution_ref_id: result.institution_ref_id || ""
+            }));
+
+            localStorage.setItem(
+                cacheKey,
+                JSON.stringify({
+                    data,
+                    timestamp: Date.now()
+                })
+            );
+            return data;
+        };
+
+      // Load Courses (Selected Institution OR Global Search Across All)
+      useEffect(() => {
+        const loadCourses = async () => {
+            // Selected institution: fetch once, then filter locally
+            if (selectedInstId) {
+                setLoading(true);
+                setErrorMsg("");
+
+                try {
+                    const data = await fetchCoursesForInstitution(selectedInstId);
+                    setCourses(data);
+                } catch (e) {
+                    setErrorMsg("Courses could not be loaded for the selected institution.");
+                } finally {
+                    setLoading(false);
+                }
+
+                return;
+            }
+
+            // Global search
+            if (search.trim().length >= 3) {
+                setLoading(true);
+                setErrorMsg("");
+
+                try {
+                    const data = await fetchGlobalCourses();
+                    setCourses(data);
+                } catch (e) {
+                    setErrorMsg("Error searching across institutions.");
+                } finally {
+                    setLoading(false);
+                }
+
+                return;
+            }
+
+            setCourses([]);
+        };
+
+        const timeoutId = setTimeout(loadCourses, 500);
+
+        return () => clearTimeout(timeoutId);
+    }, [selectedInstId, search]);
+
+      // Live Filter
+      const filteredCourses = useMemo(() => {
+            const term = search.trim().toLowerCase();
+            if (!term) return courses;
+
+            return courses.filter(c => {
+                const searchable = [
+                    c.institution,
+                    ...(c.external_courses || []).flatMap(item => [item.course_id, item.course_title]),
+                    ...(c.internal_courses || []).flatMap(item => [item.course_id, item.course_title]),
+                    c.core_requirement
+                ]
+                    .filter(Boolean)
+                    .join(" ")
+                    .toLowerCase();
+
+                return searchable.includes(term);
+            });
+        }, [courses, search]);
+
+      const removeFromCart = (courseId) => {
+        setCart(prev => {
+          const next = new Map(prev);
+          next.delete(courseId);
+          return next;
+        });
+      };
+
+      const toggleCart = (courseId, course) => {
+            setCart(prev => {
+                const next = new Map(prev);
+
+                if (next.has(courseId)) {
+                    next.delete(courseId);
+                } else {
+                    next.set(courseId, course);
+                }
+
+                return next;
+            });
+        };
+
+      const totalCredits = useMemo(() => {
+        return Array.from(cart.values()).reduce((sum, c) => sum + Number(c.credit_hours || 0), 0);
+      }, [cart]);
+
+      // Determine the single status banner to show (null when cards should display normally)
+        const statusBanner = (() => {
+            if (loading || errorMsg) return null;
+
+            const trimmedSearch = search.trim();
+
+            // 1. Initial empty state (no institution and no search text)
+            if (!selectedInstId && trimmedSearch.length === 0) {
+                return {
+                    style: "bg-gray-100 text-gray-700 border-gray-200",
+                    text: "Search the transferring institution to begin."
+                };
+            }
+
+            // 2. Global search typed, but fewer than 3 characters
+            if (!selectedInstId && trimmedSearch.length < 3) {
+                return {
+                    style: "bg-gray-100 text-gray-700 border-gray-200",
+                    text: "Enter a search term to search across all institutions."
+                };
+            }
+
+            // 3. Institution selected, but API returned 0 courses for it
+            if (selectedInstId && courses.length === 0) {
+                return {
+                    style: "bg-yellow-50 text-yellow-800 border-yellow-200",
+                    text: "No transfer courses were returned for this institution."
+                };
+            }
+
+            // 4. Courses exist (from institution or global fetch), but search filter matched 0
+            if (filteredCourses.length === 0) {
+                return {
+                    style: "bg-yellow-50 text-yellow-800 border-yellow-200",
+                    text: `No transfer courses match "${trimmedSearch}".`
+                };
+            }
+
+            return null;
+        })();
+
+      const handleExport = () => {
+    if (cart.size === 0) {
+        alert("Please select at least one course before exporting.");
+        return;
+    }
+
+    if (!window.jspdf?.jsPDF) {
+        alert("PDF export library failed to load. Please refresh the page and try again.");
+        return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait" });
+
+    const pageWidth = doc.internal.pageSize.getWidth();   // 612 pt
+    const pageHeight = doc.internal.pageSize.getHeight(); // 792 pt
+    const marginX = 32;
+    const contentWidth = pageWidth - marginX * 2;
+
+    // Calvin Brand Palette matching your HTML template
+    const MAROON = [140, 34, 50];        // #8c2232
+    const GOLD = [242, 205, 20];         // #f2cd14
+    const CHARCOAL = [40, 40, 40];       // #282828
+    const DARK_TEXT = [17, 24, 39];      // #111827
+    const BODY_TEXT = [31, 41, 55];      // #1f2937
+    const MUTED_TEXT = [75, 85, 99];     // #4b5563
+    const SUBTLE_TEXT = [107, 114, 128]; // #6b7280
+    const LIGHT_BG = [249, 250, 251];    // #f9fafb
+    const ZEBRA_BG = [252, 252, 252];    // #fcfcfc
+    const BORDER = [229, 231, 235];      // #e5e7eb
+    const BADGE_BG = [254, 243, 199];    // #fef3c7
+    const BADGE_BORDER = [253, 230, 138];// #fde68a
+    const BADGE_TEXT = [146, 64, 14];    // #92400e
+
+    const dateStr = new Date().toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+    });
+
+    const instList = Array.from(
+        new Set(Array.from(cart.values()).map(c => c.institution || "External Institution"))
+    ).join(", ");
+
+    // ==========================================
+    // 1. HEADER BANNER (Matches HTML Top Bar)
+    // ==========================================
+    const headerTop = 28;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    const metaText = `Date Generated: ${dateStr}\nEvaluated Institutions: ${instList}`;
+    const metaLines = doc.splitTextToSize(metaText, contentWidth * 0.44);
+    const headerHeight = Math.max(60, metaLines.length * 12 + 28);
+
+    // Maroon header card
+    doc.setFillColor(...MAROON);
+    doc.roundedRect(marginX, headerTop, contentWidth, headerHeight, 5, 5, "F");
+
+    // Square off bottom corners before gold stripe
+    doc.rect(marginX, headerTop + headerHeight - 6, contentWidth, 6, "F");
+
+    // Gold accent bar
+    doc.setFillColor(...GOLD);
+    doc.rect(marginX, headerTop + headerHeight, contentWidth, 4, "F");
+
+    // Left title
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(19);
+    doc.text("CALVIN UNIVERSITY", marginX + 16, headerTop + 26);
+
+    doc.setTextColor(...GOLD);
+    doc.setFontSize(9.5);
+    doc.text("Registrar's Office — Transfer Credit Evaluation Summary", marginX + 16, headerTop + 42);
+
+    // Right metadata
+    doc.setTextColor(243, 244, 246);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.text(metaLines, pageWidth - marginX - 16, headerTop + 22, { align: "right" });
+
+    // ==========================================
+    // 2. INTRO / CONTACT LINE
+    // ==========================================
+    let currentY = headerTop + headerHeight + 20;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(...DARK_TEXT);
+    const prefix = "Have questions? Email registrar@calvin.edu";
+    doc.text(prefix, marginX, currentY);
+
+    const prefixWidth = doc.getTextWidth(prefix);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(...BODY_TEXT);
+    const restText = " and we'll work with you one-on-one to help make your transition as smooth as possible.";
+    const restLines = doc.splitTextToSize(restText, contentWidth - prefixWidth);
+    doc.text(restLines[0], marginX + prefixWidth, currentY);
+    if (restLines.length > 1) {
+        const overflow = doc.splitTextToSize(restLines.slice(1).join(" "), contentWidth);
+        doc.text(overflow, marginX, currentY + 12);
+        currentY += overflow.length * 12;
+    }
+    currentY += 16;
+
+    // ==========================================
+    // 3. CUSTOM CELL RENDERING HELPERS
+    // ==========================================
+    const sortedCourses = Array.from(cart.values()).sort((a, b) =>
+        (a.institution || "").localeCompare(b.institution || "")
+    );
+
+    const col0Width = contentWidth * 0.40;
+    const col1Width = contentWidth * 0.20;
+    const col2Width = contentWidth * 0.40;
+    const padX = 10;
+    const padY = 9;
+
+    // Measure & draw External Course cell (bold code, gray title, maroon institution)
+    const processExternalCell = (course, cellWidth, draw = false, x = 0, y = 0) => {
+        const innerW = cellWidth - padX * 2;
+        const extCourses = course.external_courses?.length
+            ? course.external_courses
+            : [{ course_id: "External Course", course_title: "No external course" }];
+
+        let cursorY = y + padY;
+
+        extCourses.forEach((ext, idx) => {
+            if (idx > 0) {
+                cursorY += 5;
+                if (draw) {
+                    doc.setDrawColor(...BORDER);
+                    doc.setLineWidth(0.5);
+                    doc.line(x + padX, cursorY, x + cellWidth - padX, cursorY);
+                }
+                cursorY += 7;
+            }
+
+            // Bold course ID
+            doc.setFont("Fjalla One", "bold");
+            doc.setFontSize(9.5);
+            const idLines = doc.splitTextToSize(ext.course_id || "External Course", innerW);
+            if (draw) {
+                doc.setTextColor(...DARK_TEXT);
+                doc.text(idLines, x + padX, cursorY + 8);
+            }
+            cursorY += idLines.length * 11.5 + 1;
+
+            // Regular gray course title
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(8.5);
+            const titleLines = doc.splitTextToSize(ext.course_title || "Untitled External Course", innerW);
+            if (draw) {
+                doc.setTextColor(...MUTED_TEXT);
+                doc.text(titleLines, x + padX, cursorY + 7);
+            }
+            cursorY += titleLines.length * 10.5;
+        });
+
+        // Maroon institution footer inside cell
+        cursorY += 4;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8);
+        const instLines = doc.splitTextToSize(course.institution || "External Institution", innerW);
+        if (draw) {
+            doc.setTextColor(...MAROON);
+            doc.text(instLines, x + padX, cursorY + 7);
+        }
+        cursorY += instLines.length * 10 + padY;
+
+        return cursorY - y;
+    };
+
+    // Measure & draw Status & Credits cell (amber core badge + centered credits)
+    const processStatusCell = (course, cellWidth, cellHeight = 0, draw = false, x = 0, y = 0) => {
+        const innerW = cellWidth - padX * 2;
+        const credits = Number.isFinite(Number(course.credit_hours)) ? Number(course.credit_hours) : 0;
+        const creditText = `${credits} ${credits === 1 ? "Credit" : "Credits"}`;
+
+        let badgeLines = [];
+        let badgeBoxH = 0;
+        if (course.core_requirement) {
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7.5);
+            badgeLines = doc.splitTextToSize(course.core_requirement, innerW - 10);
+            badgeBoxH = badgeLines.length * 9.5 + 6;
+        }
+
+        const totalContentH = badgeBoxH + (badgeBoxH ? 6 : 0) + 11;
+        // Vertically center content when drawing
+        let cursorY = draw && cellHeight > totalContentH
+            ? y + (cellHeight - totalContentH) / 2
+            : y + padY;
+
+        if (course.core_requirement) {
+            if (draw) {
+                const badgeW = innerW;
+                doc.setFillColor(...BADGE_BG);
+                doc.setDrawColor(...BADGE_BORDER);
+                doc.setLineWidth(0.5);
+                doc.roundedRect(x + padX, cursorY, badgeW, badgeBoxH, 2.5, 2.5, "FD");
+
+                doc.setTextColor(...BADGE_TEXT);
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(7.5);
+                doc.text(badgeLines, x + cellWidth / 2, cursorY + 9.5, { align: "center" });
+            }
+            cursorY += badgeBoxH + 6;
+        }
+
+        if (draw) {
+            doc.setTextColor(...SUBTLE_TEXT);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8.5);
+            doc.text(creditText, x + cellWidth / 2, cursorY + 8, { align: "center" });
+        }
+        cursorY += 11 + padY;
+
+        return cursorY - y;
+    };
+
+    // Measure & draw Calvin Equivalent cell (bold maroon ID, dark title, core note)
+    const processInternalCell = (course, cellWidth, draw = false, x = 0, y = 0) => {
+        const innerW = cellWidth - padX * 2;
+        const intCourses = course.internal_courses?.length
+            ? course.internal_courses
+            : [{ course_id: "Calvin Equivalent", course_title: "No Calvin equivalent" }];
+
+        let cursorY = y + padY;
+
+        intCourses.forEach((internal, idx) => {
+            if (idx > 0) {
+                cursorY += 5;
+                if (draw) {
+                    doc.setDrawColor(...BORDER);
+                    doc.setLineWidth(0.5);
+                    doc.line(x + padX, cursorY, x + cellWidth - padX, cursorY);
+                }
+                cursorY += 7;
+            }
+
+            // Bold maroon Calvin course ID
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(9.5);
+            const idLines = doc.splitTextToSize(internal.course_id || "Calvin Equivalent", innerW);
+            if (draw) {
+                doc.setTextColor(...MAROON);
+                doc.text(idLines, x + padX, cursorY + 8);
+            }
+            cursorY += idLines.length * 11.5 + 1;
+
+            // Medium-dark course title
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(8.5);
+            const titleLines = doc.splitTextToSize(internal.course_title || "Equivalent Calvin Course", innerW);
+            if (draw) {
+                doc.setTextColor(...BODY_TEXT);
+                doc.text(titleLines, x + padX, cursorY + 7);
+            }
+            cursorY += titleLines.length * 10.5;
+
+            // Core requirement sub-note
+            if (internal.is_core) {
+                cursorY += 3;
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(7.5);
+                if (draw) {
+                    doc.setTextColor(...SUBTLE_TEXT);
+                    doc.text("Fulfills Core Requirement", x + padX, cursorY + 6);
+                }
+                cursorY += 9;
+            }
+        });
+
+        cursorY += padY;
+        return cursorY - y;
+    };
+
+    // ==========================================
+    // 4. RENDER AUTO-PAGINATING STYLED TABLE
+    // ==========================================
+    doc.autoTable({
+        startY: currentY,
+        margin: { left: marginX, right: marginX, bottom: 46 },
+        head: [["TRANSFERRING COURSE", "STATUS & CREDITS", "CALVIN UNIVERSITY EQUIVALENT"]],
+        body: sortedCourses.map(() => ["", "", ""]),
+        theme: "plain",
+        headStyles: {
+            fillColor: CHARCOAL,
+            textColor: [255, 255, 255],
+            fontStyle: "bold",
+            fontSize: 8,
+            cellPadding: { top: 8, bottom: 8, left: padX, right: padX }
+        },
+        columnStyles: {
+            0: { cellWidth: col0Width },
+            1: { cellWidth: col1Width, halign: "center" },
+            2: { cellWidth: col2Width }
+        },
+        // Pre-compute exact row height from our custom rich content
+        didParseCell: (data) => {
+            if (data.section === "head" && data.column.index === 1) {
+                data.cell.styles.halign = "center";
+            }
+            if (data.section === "body") {
+                const course = sortedCourses[data.row.index];
+                const h0 = processExternalCell(course, col0Width, false);
+                const h1 = processStatusCell(course, col1Width, 0, false);
+                const h2 = processInternalCell(course, col2Width, false);
+                data.cell.styles.minCellHeight = Math.max(h0, h1, h2);
+            }
+        },
+        // Draw zebra background, bottom border, and styled multi-font text
+        didDrawCell: (data) => {
+            if (data.section !== "body") return;
+
+            const course = sortedCourses[data.row.index];
+            const { x, y, width, height } = data.cell;
+
+            // Zebra striping matching #ffffff / #fcfcfc
+            doc.setFillColor(...(data.row.index % 2 === 0 ? [255, 255, 255] : ZEBRA_BG));
+            doc.rect(x, y, width, height, "F");
+
+            // Outer left/right border & bottom row border
+            doc.setDrawColor(...BORDER);
+            doc.setLineWidth(0.5);
+            doc.line(x, y + height, x + width, y + height);
+            if (data.column.index === 0) {
+                doc.line(x, y, x, y + height);
+            }
+            if (data.column.index === 2) {
+                doc.line(x + width, y, x + width, y + height);
+            }
+
+            // Render styled cell content
+            if (data.column.index === 0) {
+                processExternalCell(course, width, true, x, y);
+            } else if (data.column.index === 1) {
+                processStatusCell(course, width, height, true, x, y);
+            } else if (data.column.index === 2) {
+                processInternalCell(course, width, true, x, y);
+            }
+        }
+    });
+
+    // ==========================================
+    // 5. OFFICIAL EVALUATION NOTICE & TOTALS BOX
+    // ==========================================
+    let finalY = doc.lastAutoTable.finalY + 18;
+    const footerBoxHeight = 68;
+
+    if (finalY + footerBoxHeight > pageHeight - 40) {
+        doc.addPage();
+        finalY = 36;
+    }
+
+    doc.setFillColor(...LIGHT_BG);
+    doc.setDrawColor(...BORDER);
+    doc.setLineWidth(0.75);
+    doc.roundedRect(marginX, finalY, contentWidth, footerBoxHeight, 4, 4, "FD");
+
+    // Left maroon accent bar
+    doc.setFillColor(...MAROON);
+    doc.rect(marginX, finalY, 4, footerBoxHeight, "F");
+
+    // Notice text
+    doc.setTextColor(...MAROON);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.text("OFFICIAL EVALUATION NOTICE", marginX + 14, finalY + 18);
+
+    doc.setTextColor(...MUTED_TEXT);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    const disclaimerLines = doc.splitTextToSize(
+        "This evaluation is a preliminary guide. Transfer credits remain subject to official transcript verification and review by the Calvin University Registrar's Office.",
+        contentWidth * 0.62
+    );
+    doc.text(disclaimerLines, marginX + 14, finalY + 31);
+
+    // Vertical divider
+    const dividerX = marginX + contentWidth * 0.69;
+    doc.setDrawColor(209, 213, 219);
+    doc.setLineWidth(0.75);
+    doc.line(dividerX, finalY + 10, dividerX, finalY + footerBoxHeight - 10);
+
+    // Right totals
+    const rightX = pageWidth - marginX - 14;
+    doc.setTextColor(...SUBTLE_TEXT);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.5);
+    doc.text("TOTAL SELECTED COURSES", rightX, finalY + 17, { align: "right" });
+
+    doc.setTextColor(...DARK_TEXT);
+    doc.setFontSize(12);
+    doc.text(String(cart.size), rightX, finalY + 30, { align: "right" });
+
+    doc.setTextColor(...SUBTLE_TEXT);
+    doc.setFontSize(7.5);
+    doc.text("TOTAL TRANSFER CREDITS", rightX, finalY + 45, { align: "right" });
+
+    doc.setTextColor(...MAROON);
+    doc.setFontSize(13.5);
+    doc.text(String(totalCredits), rightX, finalY + 59, { align: "right" });
+
+    // ==========================================
+    // 6. PAGE NUMBERS
+    // ==========================================
+    const totalPages = doc.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(156, 163, 175);
+        doc.text(`Page ${i} of ${totalPages}`, pageWidth - marginX, pageHeight - 20, { align: "right" });
+    }
+
+    const fileDate = new Date().toISOString().slice(0, 10);
+    doc.save(`Calvin-Transfer-Credit-Evaluation-${fileDate}.pdf`);
+};
+      return html`
+                <div class="min-h-screen flex flex-col">
+                    <${Header} />
+                    <${Breadcrumb} />
+                    <${IntroBanner} />
+                    <main class="flex-1 max-w-[120rem] mx-auto w-full px-4 sm:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+                        <!-- Left Sidebar -->
+                        <div class="lg:col-span-3">
+                            <div class="bg-white border border-gray-200 rounded-xl shadow-sm p-5 space-y-5 sticky top-8">
+                                <div>
+                                    <label class="block font-bold text-gray-800 mb-2 text-sm">Institution Search:</label>
+                                    <${InstitutionAutocomplete}
+                                        institutions=${institutions}
+                                        selectedId=${selectedInstId}
+                                        onChange=${setSelectedInstId}
+                                        disabled=${isGlobalCourseSearch}
+                                    />
+                                </div>
+
+                                <!-- Always Visible Course Search -->
+                                <div>
+                                    <label for="course-search" class="block font-bold text-gray-800 mb-2 text-sm">Course Search:</label>
+                                    <input
+                                        type="text"
+                                        id="course-search"
+                                        placeholder=${selectedInstId ? "Search within institution..." : "Global course search..."}
+                                        class="w-full bg-white border border-gray-300 text-gray-900 rounded-md shadow-sm focus:border-calvin-maroon focus:ring focus:ring-calvin-maroon/20 py-2 px-3 text-sm transition-colors"
+                                        value=${search}
+                                        onInput=${e => {
+                                            const inputValue = e.target.value;
+                                            if (inputValue.trim() && !selectedInstId) {
+                                                setIsGlobalCourseSearch(true);
+                                            } else if (!inputValue.trim()) {
+                                                setIsGlobalCourseSearch(false);
+                                            }
+                                            setSearch(inputValue);
+                                        }}
+                                    />
+                                </div>
+
+                                <hr class="border-gray-200" />
+
+                                <button
+                                    type="button"
+                                    class="text-calvin-maroon hover:text-calvin-darkMaroon font-medium text-sm"
+                                    onClick=${() => {
+                                        setSearch("");
+                                        setSelectedInstId("");
+                                        setIsGlobalCourseSearch(false);
+                                        setCourses([]);
+                                        setErrorMsg("");
+                                    }}
+                                >
+                                    Reset <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Main Content Area -->
+                        <div class="lg:col-span-6">
+                            ${errorMsg ? html`
+                                <div class="bg-red-50 text-red-700 p-4 rounded-md border border-red-200 mb-4 text-sm">${errorMsg}</div>
+                            ` : null}
+
+                            ${loading ? html`
+                                <div class="w-full bg-gray-200 rounded-full h-3 mb-4 overflow-hidden relative">
+                                    <div class="bg-calvin-maroon h-3 rounded-full absolute left-0 top-0 animate-pulse w-full"></div>
+                                </div>
+                                <p class="text-sm text-gray-500 text-center">Loading courses...</p>
+                            ` : html`
+                                ${statusBanner ? html`
+                                    <div class=${`p-4 rounded-md border mb-4 text-sm ${statusBanner.style}`}>
+                                        ${statusBanner.text}
+                                    </div>
+                                ` : html`
+                                    <div class="text-xs text-gray-500 font-medium mb-3">
+                                        Showing ${filteredCourses.length} ${filteredCourses.length === 1 ? "course" : "courses"}
+                                    </div>
+                                `}
+
+                                <div class="space-y-4">
+                                    ${filteredCourses.map((course) => {
+                                        const courseId = getCourseKey(course);
+                                        return html`<${CourseCard} key=${courseId} course=${course} inCart=${cart.has(courseId)} onToggleCart=${toggleCart} />`;
+                                    })}
+                                </div>
+                            `}
+                        </div>
+
+                        <!-- Right Sidebar (Cart Summary) -->
+                        <div class="lg:col-span-3">
+                            <div class="bg-white rounded-lg shadow-sm border border-gray-200 sticky top-8 flex flex-col">
+                                <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 rounded-t-lg flex justify-between items-center">
+                                    <span class="font-bold text-gray-800 text-sm">Selected Courses</span>
+                                    <span class="bg-calvin-maroon text-white text-xs font-bold px-2.5 py-0.5 rounded-full">${cart.size}</span>
+                                </div>
+
+                                <div class="p-4 max-h-[60vh] overflow-y-auto">
+                                    ${cart.size === 0 ? html`
+                                        <div class="text-center text-gray-500 py-6 text-sm">No courses selected.</div>
+                                    ` : html`
+                                        <ul class="divide-y divide-gray-100">
+                                            ${Array.from(cart.entries()).map(([courseId, course]) => html`
+                                                <li key=${courseId} class="py-3 flex justify-between items-start gap-3">
+                                                    <div class="flex-1 min-w-0">
+                                                        <div class="font-bold text-calvin-maroon text-xs mb-0.5 truncate">${course.institution || "External Institution"}</div>
+                                                        <div class="font-medium text-xs text-gray-900 leading-tight mb-1">${getCourseLabel(course.internal_courses || [])}</div>
+                                                        <div class="text-[0.7rem] text-gray-500 truncate">From: ${getCourseLabel(course.external_courses || [])}</div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick=${() => removeFromCart(courseId)}
+                                                        class="text-red-500 hover:text-red-700 transition-colors p-1"
+                                                        title="Remove course"
+                                                    >
+                                                        <i class="bi bi-trash text-sm"></i>
+                                                    </button>
+                                                </li>
+                                            `)}
+                                        </ul>
+                                    `}
+                                </div>
+
+                                <div class="p-4 bg-gray-50 border-t border-gray-200 rounded-b-lg flex justify-between items-center font-bold text-gray-900 text-sm">
+                                    <span>Total Credits:</span>
+                                    <span class="bg-gray-200 text-gray-800 text-xs px-2.5 py-1 rounded-full">${totalCredits}</span>
+                                    </div>
+                                    
+                                    <div class="flex">
+                                        <button
+                                        type="button"
+                                        onClick=${handleExport}
+                                        class="w-full flex-1 items-center justify-center gap-2 bg-calvin-maroon hover:bg-calvin-darkMaroon text-white font-medium py-2.5 px-4 shadow-sm transition-colors text-sm "
+                                        >
+                                        <i class="bi bi-file-earmark-pdf text-base"></i> Export PDF
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            class="text-calvin-maroon hover:text-calvin-darkMaroon font-medium text-sm flex-1 border-2 border-calvin-maroon py-2.5 px-4 transition-colors"
+                                            onClick=${() => {
+                                                setCart(new Map());
+                                            }}
+                                        >
+                                            Reset <i class="bi bi-arrow-counterclockwise"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                        </div>
+
+                        </main>
+
+                        <${QuestionsAccordion} />
+                        <${Footer} />
+                </div>
+            `;
+    };
+
+    render(html`<${App} />`, document.getElementById('app'));
+  </script>
+    </body>
+
+</html>
