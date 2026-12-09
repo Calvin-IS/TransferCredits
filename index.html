@@ -11,30 +11,7 @@
             type="image/vnd.microsoft.icon">
 
         <!-- Tailwind CSS -->
-        <script src="https://cdn.tailwindcss.com"></script>
-        <script>
-            tailwind.config = {
-            theme: {
-                extend: {
-                colors: {
-                    calvin: {
-                    maroon: '#8c2232',
-                    darkMaroon: '#6e232c',
-                    gold: '#f2cd14',
-                    darkGold: '#f3cd00',
-                    charcoal: '#282828',
-                    darkCharcoal: '#121212',
-                    footerText: '#c4c4c4'
-                    }
-                },
-                fontFamily: {
-                    heading: ['"Fjalla One"', 'sans-serif'],
-                    body: ['Montserrat', 'Arial', 'sans-serif']
-                }
-                }
-            }
-            };
-        </script>
+        <link rel="stylesheet" href="./tailwind.css" />
 
         <!-- Fonts & Icons -->
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -46,9 +23,6 @@
             href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
 
         <!-- PDF Export Library -->
-        <!-- <script
-            src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script> -->
-        <!-- PDF Export Libraries (Vector jsPDF + AutoTable) -->
         <script
             src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
         <script
@@ -208,7 +182,7 @@
                                 class="text-3xl text-white hover:text-calvin-gold leading-none"
                                 aria-label="Close"
                             >
-                                ×
+                                x
                             </button>
                         </div>
 
@@ -246,7 +220,7 @@
             <div class="max-w-7xl px-4 sm:px-8 py-4">
                 <nav aria-label="breadcrumb">
                     <ol class="flex flex-wrap items-center space-x-2 text-xs text-gray-600 font-medium">
-                        <li><a href="https://sites.calvin.edu/" class="hover:underline text-gray-800">Home</a></li>
+                        <li><a href="https://calvin.edu/" class="hover:underline text-gray-800">Home</a></li>
                         <li class="before:content-['/'] before:mr-2 text-gray-400">
                             <a href="https://calvin.edu/registrars-office" class="hover:underline text-gray-800">Registrar's Office</a>
                         </li>
@@ -574,7 +548,8 @@ Current Calvin students: submit the <a class="underline text-calvin-maroon hover
                 <p class="font-bold text-gray-900 mb-2">Tips:</p>
                 <ul class="list-disc list-outside pl-5 space-y-1.5 text-sm sm:text-base">
                     <li>You can select courses from more than one institution.</li>
-                    <li>Select “Advanced Placement Tests” as the institution to see how AP test scores transfer.</li>
+                    <li>Select <strong>"Advanced Placement Tests"</strong> as the institution to see how AP test scores transfer.</li>
+                    <li>Use Calvin's<a class="underline text-calvin-maroon hover:text-calvin-darkMaroon transition-colors ml-1" href="https://catalog.calvin.edu" target="_blank">catalog</a> to learn more about core and degree requirements.</li>
                 </ul>
             </div>
             <${AboutTransferAccordion}/>
@@ -1033,7 +1008,7 @@ Current Calvin students: submit the <a class="underline text-calvin-maroon hover
             }
 
             // Bold course ID
-            doc.setFont("Fjalla One", "bold");
+            doc.setFont("helvetica", "bold");
             doc.setFontSize(9.5);
             const idLines = doc.splitTextToSize(ext.course_id || "External Course", innerW);
             if (draw) {
